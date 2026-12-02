@@ -34,10 +34,13 @@ const loading = ref(false)
 const searchKeyword = ref('')
 const categoryFilter = ref<string>('')
 const tableData = ref<ProductItem[]>([])
+/** 列表加载失败时的提示（内联展示，避免只弹一次 toast 后页面一片空白） */
+const errorMessage = ref('')
 
 /** 拉取产品列表（关键词 + 分类过滤由后端完成） */
 const loadList = async () => {
   loading.value = true
+  errorMessage.value = ''
   try {
     const list = await fetchGetProductList({
       keyword: searchKeyword.value.trim(),
@@ -55,8 +58,9 @@ const loadList = async () => {
         content: p.content
       }))
     )
-  } catch {
-    // 错误提示已由 http 封装统一弹出
+  } catch (error) {
+    tableData.value = []
+    errorMessage.value = error instanceof Error ? error.message : '产品列表加载失败'
   } finally {
     loading.value = false
   }
@@ -230,6 +234,18 @@ onMounted(() => {
         </div>
       </div>
 
+      <!-- 加载失败提示（内联展示，可重试） -->
+      <ElAlert
+        v-if="errorMessage"
+        class="load-error"
+        type="error"
+        :title="errorMessage"
+        :closable="false"
+        show-icon
+      >
+        <ElButton type="primary" size="small" @click="loadList">重新加载</ElButton>
+      </ElAlert>
+
       <ElTable
         v-loading="loading"
         :data="tableData"
@@ -373,6 +389,10 @@ onMounted(() => {
   }
 
   .table-card {
+    .load-error {
+      margin-bottom: 12px;
+    }
+
     .table-toolbar {
       display: flex;
       align-items: center;

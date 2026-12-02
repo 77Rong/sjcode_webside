@@ -28,12 +28,18 @@ defineOptions({ name: 'PortalHero' })
 const tableData = ref<HeroItem[]>([])
 const loading = ref(false)
 const searchKeyword = ref('')
+/** 列表加载失败时的提示（内联展示，避免只弹一次 toast 后页面一片空白） */
+const errorMessage = ref('')
 
 /** 拉取列表（关键词作为过滤条件传给后端） */
 const loadList = async () => {
   loading.value = true
+  errorMessage.value = ''
   try {
     tableData.value = await fetchGetHeroList({ keyword: searchKeyword.value.trim() })
+  } catch (error) {
+    tableData.value = []
+    errorMessage.value = error instanceof Error ? error.message : '焦点图列表加载失败'
   } finally {
     loading.value = false
   }
@@ -311,6 +317,18 @@ const onReset = () => {
         </div>
       </div>
 
+      <!-- 加载失败提示（内联展示，可重试） -->
+      <ElAlert
+        v-if="errorMessage"
+        class="load-error"
+        type="error"
+        :title="errorMessage"
+        :closable="false"
+        show-icon
+      >
+        <ElButton type="primary" size="small" @click="loadList">重新加载</ElButton>
+      </ElAlert>
+
       <ElTable
         v-loading="loading"
         :data="sortedData"
@@ -520,6 +538,10 @@ const onReset = () => {
 
     :deep(.el-card__body) {
       padding: 20px;
+    }
+
+    .load-error {
+      margin-bottom: 16px;
     }
 
     .table-toolbar {

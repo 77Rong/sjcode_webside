@@ -30,7 +30,9 @@ export interface HeroItem {
 export function fetchGetHeroList(params?: { keyword?: string; enabled?: string }) {
   return request.get<HeroItem[]>({
     url: '/api/hero/list',
-    params
+    params,
+    // 列表加载失败由页面内联展示错误提示，避免 toast 弹出后页面空白
+    showErrorMessage: false
   })
 }
 

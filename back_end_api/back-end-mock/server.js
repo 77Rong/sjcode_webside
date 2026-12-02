@@ -42,6 +42,7 @@ import {
   supabaseConfigured,
   ensureHeroBucket,
   ensureEditorBucket,
+  describeSupabaseError,
   toHeroApi,
   toHeroRow,
   toProductApi,
@@ -384,6 +385,21 @@ function ok(data) {
 }
 function fail(msg, code = 400) {
   return { code, msg, data: null }
+}
+
+/**
+ * Supabase 调用失败时的统一响应
+ * 原始错误写入服务端日志，对外返回可读的中文提示
+ */
+function failSupabase(res, error, action) {
+  const detail = String(error?.message || error || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  console.error(
+    `[supabase] ${action}失败：status=${error?.status ?? 'n/a'} code=${error?.code ?? 'n/a'} detail=${detail.slice(0, 300)}`
+  )
+  return res.json(fail(describeSupabaseError(error, action), 500))
 }
 
 // ----------------- 仪表盘：折线图 -----------------
@@ -909,7 +925,7 @@ app.get('/api/hero/list', async (req, res) => {
   }
 
   const { data, error } = await query
-  if (error) return res.json(fail(`读取焦点图失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '读取焦点图')
   res.json(ok((data || []).map(toHeroApi)))
 })
 
@@ -922,7 +938,7 @@ app.get('/api/hero/active', async (_req, res) => {
     .eq('enabled', true)
     .order('sort_order')
     .order('id')
-  if (error) return res.json(fail(`读取焦点图失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '读取焦点图')
   res.json(ok((data || []).map(toHeroApi)))
 })
 
@@ -935,7 +951,7 @@ app.post('/api/hero', async (req, res) => {
 
   const row = toHeroRow(body)
   const { data, error } = await supabase.from(HERO_TABLE).insert(row).select().single()
-  if (error) return res.json(fail(`新增焦点图失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '新增焦点图')
   res.json(ok(toHeroApi(data)))
 })
 
@@ -947,7 +963,7 @@ app.put('/api/hero/:id', async (req, res) => {
   if (!Object.keys(row).length) return res.json(fail('没有需要更新的字段'))
 
   const { data, error } = await supabase.from(HERO_TABLE).update(row).eq('id', id).select().single()
-  if (error) return res.json(fail(`更新焦点图失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '更新焦点图')
   if (!data) return res.json(fail('焦点图不存在'))
   res.json(ok(toHeroApi(data)))
 })
@@ -961,7 +977,7 @@ app.delete('/api/hero/:id', async (req, res) => {
   if (e1 || !existing) return res.json(fail('焦点图不存在'))
 
   const { error } = await supabase.from(HERO_TABLE).delete().eq('id', id)
-  if (error) return res.json(fail(`删除焦点图失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '删除焦点图')
 
   const storagePath = extractStoragePath(existing.image_url)
   if (storagePath) {
@@ -995,7 +1011,7 @@ app.post('/api/hero/:id/image', heroUpload.single('file'), async (req, res) => {
   try {
     await ensureHeroBucket()
   } catch (err) {
-    return res.json(fail(`初始化存储桶失败：${err.message}`, 500))
+    return failSupabase(res, err, '初始化存储桶')
   }
 
   const ext =
@@ -1006,7 +1022,7 @@ app.post('/api/hero/:id/image', heroUpload.single('file'), async (req, res) => {
   const { error: upErr } = await supabase.storage
     .from(BUCKET_NAME)
     .upload(objectPath, req.file.buffer, { contentType: req.file.mimetype, upsert: false })
-  if (upErr) return res.json(fail(`图片上传失败：${upErr.message}`, 500))
+  if (upErr) return failSupabase(res, upErr, '图片上传')
 
   const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(objectPath)
   const publicUrl = pub?.publicUrl || ''
@@ -1017,7 +1033,7 @@ app.post('/api/hero/:id/image', heroUpload.single('file'), async (req, res) => {
     .eq('id', id)
     .select()
     .single()
-  if (error) return res.json(fail(`保存图片地址失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '保存图片地址')
 
   // 替换旧图时尽力清理旧对象（失败不影响结果）
   const oldPath = extractStoragePath(existing.image_url)
@@ -1050,7 +1066,7 @@ app.get('/api/product/list', async (req, res) => {
   }
 
   const { data, error } = await query
-  if (error) return res.json(fail(`读取产品列表失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '读取产品列表')
   res.json(ok((data || []).map(toProductApi)))
 })
 
@@ -1063,7 +1079,7 @@ app.get('/api/product/active', async (_req, res) => {
     .eq('enabled', true)
     .order('sort_order')
     .order('id')
-  if (error) return res.json(fail(`读取产品列表失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '读取产品列表')
   res.json(ok((data || []).map(toProductApi)))
 })
 
@@ -1084,7 +1100,7 @@ app.post('/api/product', async (req, res) => {
 
   const row = toProductRow(body)
   const { data, error } = await supabase.from(PRODUCT_TABLE).insert(row).select().single()
-  if (error) return res.json(fail(`新增产品失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '新增产品')
   res.json(ok(toProductApi(data)))
 })
 
@@ -1096,7 +1112,7 @@ app.put('/api/product/:id', async (req, res) => {
   if (!Object.keys(row).length) return res.json(fail('没有需要更新的字段'))
 
   const { data, error } = await supabase.from(PRODUCT_TABLE).update(row).eq('id', id).select().single()
-  if (error) return res.json(fail(`更新产品失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '更新产品')
   if (!data) return res.json(fail('产品不存在'))
   res.json(ok(toProductApi(data)))
 })
@@ -1110,7 +1126,7 @@ app.delete('/api/product/:id', async (req, res) => {
   if (e1 || !existing) return res.json(fail('产品不存在'))
 
   const { error } = await supabase.from(PRODUCT_TABLE).delete().eq('id', id)
-  if (error) return res.json(fail(`删除产品失败：${error.message}`, 500))
+  if (error) return failSupabase(res, error, '删除产品')
 
   // 尽力清理正文中引用的本桶图片（解析 content 里的 URL 逐个删除，失败不影响结果）
   const urls = String(existing.content || '').match(
@@ -1145,7 +1161,7 @@ app.post('/api/common/upload/wangeditor', editorUpload.single('file'), async (re
   try {
     await ensureEditorBucket()
   } catch (err) {
-    return res.json(fail(`初始化存储桶失败：${err.message}`, 500))
+    return failSupabase(res, err, '初始化存储桶')
   }
 
   const ext =
@@ -1156,7 +1172,7 @@ app.post('/api/common/upload/wangeditor', editorUpload.single('file'), async (re
   const { error: upErr } = await supabase.storage
     .from(EDITOR_BUCKET)
     .upload(objectPath, req.file.buffer, { contentType: req.file.mimetype, upsert: false })
-  if (upErr) return res.json(fail(`图片上传失败：${upErr.message}`, 500))
+  if (upErr) return failSupabase(res, upErr, '图片上传')
 
   const { data: pub } = supabase.storage.from(EDITOR_BUCKET).getPublicUrl(objectPath)
   const publicUrl = pub?.publicUrl || ''

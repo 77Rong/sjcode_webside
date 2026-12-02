@@ -30,7 +30,10 @@ create trigger trg_products_updated_at
   before update on public.products
   for each row execute function public.set_updated_at();
 
--- 3. 种子数据（与原 mock 的 3 条产品一致，便于无缝过渡）
+-- 3. 开启行级安全（仅 service_role 可读写）
+alter table public.products enable row level security;
+
+-- 4. 种子数据（与原 mock 的 3 条产品一致，便于无缝过渡）
 insert into public.products (name, sub_title, category, summary, content, sort_order)
 select * from (values
   (
