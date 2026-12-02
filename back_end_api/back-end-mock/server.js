@@ -1049,12 +1049,18 @@ app.post('/api/hero/:id/image', heroUpload.single('file'), async (req, res) => {
 
 // ----------------- 产品管理（Supabase：products 表 + editor-images 存储桶） -----------------
 
-// 列表（后台管理）：关键词搜索 + 分类 / 启用状态过滤
+// 列表（后台管理）：关键词搜索 + 分类 / 启用状态过滤 + 分页
 app.get('/api/product/list', async (req, res) => {
   if (!requireSupabase(res)) return
   const { keyword = '', category, enabled } = req.query
+  const current = Math.max(1, Number(req.query.current) || 1)
+  const size = Math.min(100, Math.max(1, Number(req.query.size) || 10))
 
-  let query = supabase.from(PRODUCT_TABLE).select('*').order('sort_order').order('id')
+  let query = supabase
+    .from(PRODUCT_TABLE)
+    .select('*', { count: 'exact' })
+    .order('sort_order')
+    .order('id')
   if (keyword) {
     query = query.or(`name.ilike.%${keyword}%,sub_title.ilike.%${keyword}%,summary.ilike.%${keyword}%`)
   }
@@ -1065,8 +1071,21 @@ app.get('/api/product/list', async (req, res) => {
     query = query.eq('enabled', enabled === 'true' || enabled === '1')
   }
 
-  const { data, error } = await query
+  const from = (current - 1) * size
+  const { data, count, error } = await query.range(from, from + size - 1)
   if (error) return failSupabase(res, error, '读取产品列表')
+  res.json(ok({ records: (data || []).map(toProductApi), current, size, total: count || 0 }))
+})
+
+// 产品下拉选项（帮助文档关联产品）：返回全部产品，不受列表分页影响
+app.get('/api/product/options', async (_req, res) => {
+  if (!requireSupabase(res)) return
+  const { data, error } = await supabase
+    .from(PRODUCT_TABLE)
+    .select('id,name,sub_title,category')
+    .order('sort_order')
+    .order('id')
+  if (error) return failSupabase(res, error, '读取产品选项')
   res.json(ok((data || []).map(toProductApi)))
 })
 

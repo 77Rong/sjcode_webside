@@ -19,6 +19,7 @@ import {
   fetchCreateProduct,
   fetchDeleteProduct,
   fetchGetProductList,
+  fetchGetProductOptions,
   fetchUpdateProduct,
   type ProductItem
 } from '@/api/product'
@@ -34,22 +35,19 @@ const loading = ref(false)
 const searchKeyword = ref('')
 const categoryFilter = ref<string>('')
 const tableData = ref<ProductItem[]>([])
+/** 分页状态（服务端分页） */
+const total = ref(0)
+const current = ref(1)
+const size = ref(10)
 /** 列表加载失败时的提示（内联展示，避免只弹一次 toast 后页面一片空白） */
 const errorMessage = ref('')
 
-/** 拉取产品列表（关键词 + 分类过滤由后端完成） */
-const loadList = async () => {
-  loading.value = true
-  errorMessage.value = ''
+/** 同步全量产品到 portal store，供「帮助文档管理」等页面的产品下拉使用 */
+const syncStoreProducts = async () => {
   try {
-    const list = await fetchGetProductList({
-      keyword: searchKeyword.value.trim(),
-      category: categoryFilter.value || undefined
-    })
-    tableData.value = list || []
-    // 同步到 portal store，供「帮助文档管理」等页面的产品下拉使用
+    const list = await fetchGetProductOptions()
     portalStore.setProducts(
-      tableData.value.map((p) => ({
+      (list || []).map((p) => ({
         id: p.id,
         name: p.name,
         subTitle: p.subTitle,
@@ -58,13 +56,36 @@ const loadList = async () => {
         content: p.content
       }))
     )
+  } catch {
+    // 下拉数据同步失败不影响当前列表展示
+  }
+}
+
+/** 拉取产品列表（服务端分页 + 关键词 / 分类过滤由后端完成） */
+const loadList = async () => {
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const data = await fetchGetProductList({
+      current: current.value,
+      size: size.value,
+      keyword: searchKeyword.value.trim(),
+      category: categoryFilter.value || undefined
+    })
+    tableData.value = data.records || []
+    total.value = data.total || 0
+    await syncStoreProducts()
   } catch (error) {
     tableData.value = []
+    total.value = 0
     errorMessage.value = error instanceof Error ? error.message : '产品列表加载失败'
   } finally {
     loading.value = false
   }
 }
+
+/** 序号按全局顺序显示（翻页后连续） */
+const indexMethod = (index: number) => (current.value - 1) * size.value + index + 1
 
 /** -------- 新增 / 编辑弹窗 -------- */
 const dialogVisible = ref(false)
@@ -114,6 +135,8 @@ const onSave = async () => {
     if (dialogMode.value === 'add') {
       await fetchCreateProduct(payload)
       ElMessage.success('新增产品成功')
+      // 新产品的 sort_order 默认为 0，排序靠前，回到第一页便于看到
+      current.value = 1
     } else if (formData.id) {
       await fetchUpdateProduct(formData.id, payload)
       ElMessage.success('产品已更新')
@@ -132,6 +155,10 @@ const onDelete = async (row: ProductItem) => {
   try {
     await fetchDeleteProduct(row.id)
     ElMessage.success('已删除')
+    // 删除的是当前页最后一条时，自动回退到上一页
+    if (tableData.value.length === 1 && current.value > 1) {
+      current.value -= 1
+    }
     await loadList()
   } catch {
     // 错误提示已由 http 封装统一弹出
@@ -153,6 +180,7 @@ const onManage = (cmd: string, row: ProductItem) => {
 }
 
 const onSearch = () => {
+  current.value = 1
   loadList()
 }
 
@@ -163,6 +191,19 @@ const onRefresh = () => {
 const onReset = () => {
   searchKeyword.value = ''
   categoryFilter.value = ''
+  current.value = 1
+  loadList()
+}
+
+/** -------- 分页 -------- */
+const onCurrentChange = (val: number) => {
+  current.value = val
+  loadList()
+}
+
+const onSizeChange = (val: number) => {
+  size.value = val
+  current.value = 1
   loadList()
 }
 
@@ -254,7 +295,13 @@ onMounted(() => {
         stripe
         style="width: 100%"
       >
-        <ElTableColumn type="index" label="序号" width="80" align="center" />
+        <ElTableColumn
+          type="index"
+          label="序号"
+          width="80"
+          align="center"
+          :index="indexMethod"
+        />
         <ElTableColumn
           prop="name"
           label="产品名称"
@@ -306,6 +353,24 @@ onMounted(() => {
           </template>
         </ElTableColumn>
       </ElTable>
+
+      <div class="pagination-row">
+        <span class="total-text">共 {{ total }} 条</span>
+        <ElPagination
+          background
+          layout="prev, pager, next"
+          :total="total"
+          :current-page="current"
+          :page-size="size"
+          :hide-on-single-page="false"
+          @current-change="onCurrentChange"
+        />
+        <ElSelect class="page-size-select" :model-value="size" @change="onSizeChange">
+          <ElOption :value="10" label="10条/页" />
+          <ElOption :value="20" label="20条/页" />
+          <ElOption :value="50" label="50条/页" />
+        </ElSelect>
+      </div>
     </ElCard>
 
     <!-- 新增 / 编辑 弹窗 -->
@@ -391,6 +456,24 @@ onMounted(() => {
   .table-card {
     .load-error {
       margin-bottom: 12px;
+    }
+
+    .pagination-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    .total-text {
+      font-size: 14px;
+      color: #4b5563;
+    }
+
+    .page-size-select {
+      width: 110px;
     }
 
     .table-toolbar {

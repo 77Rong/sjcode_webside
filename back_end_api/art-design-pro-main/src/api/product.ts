@@ -24,16 +24,34 @@ export interface ProductItem {
   updateTime: string
 }
 
-/** 获取产品列表（后台管理，支持关键词 + 分类 + 启用状态过滤） */
+/** 产品列表分页结果 */
+export interface ProductPageResult {
+  records: ProductItem[]
+  current: number
+  size: number
+  total: number
+}
+
+/** 获取产品列表（后台管理，支持关键词 + 分类 + 启用状态过滤 + 分页） */
 export function fetchGetProductList(params?: {
+  current?: number
+  size?: number
   keyword?: string
   category?: string
   enabled?: string
 }) {
-  return request.get<ProductItem[]>({
+  return request.get<ProductPageResult>({
     url: '/api/product/list',
     params,
     // 列表加载失败由页面内联展示错误提示，避免 toast 弹出后页面空白
+    showErrorMessage: false
+  })
+}
+
+/** 获取全部产品（下拉选项使用，不受分页限制） */
+export function fetchGetProductOptions() {
+  return request.get<ProductItem[]>({
+    url: '/api/product/options',
     showErrorMessage: false
   })
 }
