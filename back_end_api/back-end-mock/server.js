@@ -521,6 +521,12 @@ app.post('/api/brand', (req, res) => {
     createTime: now,
     updateTime: now
   }
+  // 同一时间只允许一个启用品牌：启用新品牌时自动停用其它品牌
+  if (item.enabled) {
+    db.brands.forEach((b) => {
+      if (b.id !== item.id) b.enabled = false
+    })
+  }
   db.brands.unshift(item)
   saveData(db)
   res.json(ok(item))
@@ -548,6 +554,13 @@ app.put('/api/brand/:id', (req, res) => {
         : db.brands[idx].enabled,
     updateTime: now
   }
+  // 同一时间只允许一个启用品牌：启用当前品牌时自动停用其它品牌
+  if (db.brands[idx].enabled) {
+    db.brands.forEach((b, i) => {
+      if (i !== idx) b.enabled = false
+    })
+  }
+
   saveData(db)
   res.json(ok(db.brands[idx]))
 })

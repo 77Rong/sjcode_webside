@@ -21,7 +21,16 @@
 </template>
 
 <script setup lang="ts">
+  import { useBrandStore } from '@/store/modules/brand'
+
   defineOptions({ name: 'AppLayout' })
+
+  const brandStore = useBrandStore()
+
+  // 后台布局挂载时读取一次当前启用的品牌，用于左上角 logo 名称 / 图片
+  onMounted(() => {
+    brandStore.ensureBrandLoaded()
+  })
 </script>
 
 <style lang="scss" scoped>

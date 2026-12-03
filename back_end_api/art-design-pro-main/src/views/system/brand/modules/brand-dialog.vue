@@ -36,7 +36,11 @@
 
       <!-- 版权信息 -->
       <ElFormItem label="版权信息" prop="copyright">
-        <ElInput v-model="formData.copyright" placeholder="例如：© 2026 校园通 版权所有" clearable />
+        <ElInput
+          v-model="formData.copyright"
+          placeholder="例如：© 2026 校园通 版权所有"
+          clearable
+        />
       </ElFormItem>
 
       <!-- 备案号 -->
@@ -69,13 +73,13 @@
   defineOptions({ name: 'BrandDialog' })
 
   interface Props {
-    visible: boolean
+    modelValue: boolean
     type: 'add' | 'edit'
     brandData?: Partial<BrandListItem>
   }
 
   interface Emits {
-    (e: 'update:visible', value: boolean): void
+    (e: 'update:modelValue', value: boolean): void
     (e: 'submit', data: Partial<BrandListItem>): void
   }
 
@@ -83,8 +87,8 @@
   const emit = defineEmits<Emits>()
 
   const dialogVisible = computed({
-    get: () => props.visible,
-    set: (value) => emit('update:visible', value)
+    get: () => props.modelValue,
+    set: (value) => emit('update:modelValue', value)
   })
 
   const dialogType = computed(() => props.type)
@@ -120,7 +124,7 @@
   }
 
   watch(
-    () => [props.visible, props.type, props.brandData],
+    () => [props.modelValue, props.type, props.brandData],
     ([visible]) => {
       if (visible) {
         initFormData()
@@ -151,13 +155,12 @@
     reader.readAsDataURL(raw)
   }
 
-  /** 提交表单 */
+  /** 提交表单（弹窗关闭时机由父组件在接口成功后控制） */
   const handleSubmit = async () => {
     if (!formRef.value) return
 
     await formRef.value.validate((valid) => {
       if (valid) {
-        dialogVisible.value = false
         emit('submit', {
           name: formData.name,
           logo: formData.logo,

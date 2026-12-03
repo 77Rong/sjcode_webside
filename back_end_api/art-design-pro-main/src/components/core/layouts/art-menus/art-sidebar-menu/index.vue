@@ -86,7 +86,7 @@
             opacity: !menuOpen ? 0 : 1
           }"
         >
-          {{ AppConfig.systemInfo.name }}
+          {{ brandStore.brandName || AppConfig.systemInfo.name }}
         </p>
       </div>
       <ElScrollbar :style="scrollbarStyle">
@@ -134,6 +134,7 @@
 <script setup lang="ts">
   import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useBrandStore } from '@/store/modules/brand'
   import { MenuTypeEnum, MenuWidth } from '@/enums/appEnum'
   import { useMenuStore } from '@/store/modules/menu'
   import { isIframe } from '@/utils/navigation'
@@ -151,6 +152,7 @@
   const route = useRoute()
   const router = useRouter()
   const settingStore = useSettingStore()
+  const brandStore = useBrandStore()
 
   const { getMenuOpenWidth, menuType, uniqueOpened, dualMenuShowText, menuOpen, getMenuTheme } =
     storeToRefs(settingStore)
